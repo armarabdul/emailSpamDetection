@@ -1,0 +1,15 @@
+2026-07-28 22:36:59,377 - SpamDetector - INFO - Initializing Application Resources...
+2026-07-28 22:36:59,380 - SpamDetector - INFO - Successfully loaded Vectorizer
+2026-07-28 22:36:59,381 - SpamDetector - INFO - Successfully loaded Stemmer
+2026-07-28 22:36:59,777 - SpamDetector - INFO - Successfully loaded RFC
+2026-07-28 22:36:59,777 - SpamDetector - INFO - Successfully loaded DTC
+2026-07-28 22:36:59,781 - SpamDetector - INFO - Successfully loaded MNB
+2026-07-28 22:37:30,096 - SpamDetector - INFO - Initializing Application Resources...
+2026-07-28 22:37:30,098 - SpamDetector - INFO - Successfully loaded Vectorizer
+2026-07-28 22:37:30,099 - SpamDetector - INFO - Successfully loaded Stemmer
+2026-07-28 22:37:30,186 - SpamDetector - INFO - Successfully loaded RFC
+2026-07-28 22:37:30,187 - SpamDetector - INFO - Successfully loaded DTC
+2026-07-28 22:37:30,190 - SpamDetector - INFO - Successfully loaded MNB
+2026-07-28 22:38:01,500 - SpamDetector - INFO - Successfully completed message analysis.
+2026-07-28 22:38:14,020 - SpamDetector - INFO - Successfully completed message analysis.
+2026-07-28 22:38:25,168 - SpamDetector - INFO - Successfully completed message analysis.

@@ -1,214 +1,200 @@
 import streamlit as st
-import pickle
-import re
-from nltk.corpus import stopwords
-import nltk
+import time
+from models import ModelManager
+from preprocessing import clean_text
+from spam_engine import SpamEngine
+from prediction import Predictor
+from utils import validate_input
+from exceptions import SpamDetectorError
+from logger import app_logger
 
-# Download stopwords if not already present
-try:
-    stopwords.words('english')
-except:
-    nltk.download('stopwords')
-
-# Set page configs
+# Set page configuration
 st.set_page_config(
-    page_title="Email Spam Detector",
-    page_icon="📧",
-    layout="wide"
+    page_title="Advanced Spam Detector",
+    page_icon="🛡️",
+    layout="wide",
+    initial_sidebar_state="expanded"
 )
 
-# Load models and preprocessing tools
+# Custom CSS for modern styling
+st.markdown("""
+<style>
+    .reportview-container {
+        background: #f0f2f6;
+    }
+    .metric-container {
+        background-color: white;
+        border-radius: 8px;
+        padding: 15px;
+        box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        text-align: center;
+    }
+    .stButton>button {
+        background-color: #4b6bfb;
+        color: white;
+        border-radius: 8px;
+        padding: 10px 24px;
+        font-weight: bold;
+        transition: all 0.3s ease;
+    }
+    .stButton>button:hover {
+        background-color: #3a54d6;
+        box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+    }
+    .spam-badge {
+        background-color: #ff4b4b;
+        color: white;
+        padding: 4px 8px;
+        border-radius: 4px;
+        font-weight: bold;
+    }
+    .ham-badge {
+        background-color: #00cc66;
+        color: white;
+        padding: 4px 8px;
+        border-radius: 4px;
+        font-weight: bold;
+    }
+</style>
+""", unsafe_allow_html=True)
+
 @st.cache_resource
-def load_models():
-    try:
-        model1 = pickle.load(open("RFC.pkl", 'rb'))
-        model2 = pickle.load(open("DTC.pkl", 'rb'))
-        model3 = pickle.load(open("MNB.pkl", 'rb'))
-        vectorizer = pickle.load(open("vectorizer.pkl", 'rb'))
-        stemmer = pickle.load(open("stemmer.pkl", 'rb'))
-        return model1, model2, model3, vectorizer, stemmer
-    except FileNotFoundError as e:
-        st.error(f"Error loading model files: {e}")
-        return None, None, None, None, None
-
-# Preprocess text
-def preprocess_text(text, stemmer):
-    review = re.sub('[^a-zA-Z]', ' ', text)
-    review = review.lower()
-    review = review.split()
-    review = [stemmer.stem(word) for word in review if word not in stopwords.words('english')]
-    return ' '.join(review)
-
-SPAM_KEYWORDS = [
-    "free", "win", "winner", "prize", "cash", "urgent", "offer", "buy",
-    "purchase", "click", "claim", "limited", "discount", "congratulations",
-    "credit", "loan", "guarantee", "risk-free", "now", "confirm", "verify"
-]
-
-def highlight_spam_text(text):
-    pattern = re.compile(r'\b(' + '|'.join(re.escape(word) for word in SPAM_KEYWORDS) + r')\b', re.IGNORECASE)
-    
-    # Split text into sentences
-    sentences = re.split(r'(?<=[.!?])\s+', text)
-    highlighted_html_parts = []
-    
-    for sentence in sentences:
-        if pattern.search(sentence):
-            # Highlight keywords within spam sentences
-            highlighted_sentence = pattern.sub(
-                lambda m: f"<span style='background-color: #ff6b6b; color: white; font-weight: bold; padding: 2px 4px; border-radius: 3px;'>{m.group(0)}</span>",
-                sentence
-            )
-            highlighted_html_parts.append(
-                f"<div style='background-color: #ffe5e5; border-left: 4px solid #ff6b6b; padding: 8px; margin: 5px 0; border-radius: 4px;'>{highlighted_sentence}</div>"
-            )
-        else:
-            highlighted_html_parts.append(f"<div style='padding: 5px 0;'>{sentence}</div>")
-    
-    highlighted_html = f"<div style='white-space: pre-wrap; padding: 12px; border-radius: 8px; background-color: #f9f9f9; border: 1px solid #e0e0e0;'>{''.join(highlighted_html_parts)}</div>"
-    found_keywords = sorted({match.lower() for match in pattern.findall(text)})
-    return highlighted_html, found_keywords
-
-# Main app
-st.title("📧 Email Spam Detection System")
-st.markdown("---")
+def load_application_resources():
+    """Loads models and components only once."""
+    app_logger.info("Initializing Application Resources...")
+    manager = ModelManager()
+    return manager
 
 # Load models
-model1, model2, model3, vectorizer, stemmer = load_models()
+model_manager = load_application_resources()
+predictor = Predictor(model_manager)
+spam_engine = SpamEngine()
 
-if model1 is None:
-    st.error("Failed to load models. Please ensure all pickle files are in the same directory.")
+# --- Sidebar ---
+st.sidebar.title("🛡️ System Status")
+
+if model_manager.is_ready():
+    st.sidebar.success("✅ System Online")
+    st.sidebar.markdown("### Active Models:")
+    for model_name in model_manager.get_available_models():
+        st.sidebar.markdown(f"- 🟢 {model_name}")
 else:
-    # Sidebar for model selection
-    st.sidebar.header("⚙️ Settings")
-    models_to_use = st.sidebar.multiselect(
-        "Select Models to Use:",
-        ["Random Forest Classifier", "Decision Tree Classifier", "Multinomial Naïve Bayes"],
-        default=["Random Forest Classifier", "Multinomial Naïve Bayes"]
+    st.sidebar.error("❌ System Offline")
+    st.sidebar.warning("Required models failed to load. Please check the logs.")
+
+st.sidebar.markdown("---")
+st.sidebar.markdown("""
+**About:**
+This is an advanced spam detection engine utilizing:
+- Heuristic Analysis
+- Random Forest
+- Decision Tree
+- Multinomial Naive Bayes
+- Weighted Ensemble Voting
+""")
+
+# --- Main Content ---
+st.title("Advanced Email & SMS Spam Detector")
+st.markdown("Analyze your messages securely and instantly.")
+
+if not model_manager.is_ready():
+    st.error("Cannot proceed. Critical models are missing. Ensure all .pkl files are present in the project directory.")
+    st.stop()
+
+col1, col2 = st.columns([2, 1])
+
+with col1:
+    st.subheader("Message Analysis")
+    user_input = st.text_area(
+        "Paste the content you want to check:",
+        height=200,
+        placeholder="e.g., URGENT: Your account has been suspended! Click here to verify your identity..."
     )
     
-    # Main content
-    col1, col2 = st.columns([2, 1])
-    
-    with col1:
-        st.header("Input Email/SMS")
-        user_input = st.text_area(
-            "Enter email or SMS text to check:",
-            height=150,
-            placeholder="Paste your email or SMS message here..."
-        )
+    analyze_btn = st.button("🔍 Analyze Message", use_container_width=True)
 
-        if user_input:
-            highlighted_input, found_keywords = highlight_spam_text(user_input)
-            st.markdown("### 🔎 Highlighted Spam Signal Words")
-            st.markdown(highlighted_input, unsafe_allow_html=True)
-            if found_keywords:
-                st.info("Detected suspicious terms: " + ", ".join(found_keywords))
-            else:
-                st.success("No common spam trigger words detected.")
-    
-    with col2:
-        st.header("Results")
-        submit_btn = st.button("🔍 Check Spam", use_container_width=True)
-    
-    st.markdown("---")
-    
-    if submit_btn and user_input:
-        # Preprocess input
-        processed_text = preprocess_text(user_input, stemmer)
+with col2:
+    st.subheader("Quick Tips")
+    st.info("""
+    - Do not click links in suspicious emails.
+    - Check the sender's actual email address.
+    - Banks will never ask for your password via email.
+    - If it sounds too good to be true, it probably is.
+    """)
+
+# --- Analysis Logic ---
+if analyze_btn:
+    try:
+        # 1. Validation
+        validate_input(user_input)
         
-        # Vectorize input
-        input_vector = vectorizer.transform([processed_text]).toarray()
-        
-        # Make predictions
-        predictions = {}
-        if "Random Forest Classifier" in models_to_use:
-            pred_rfc = model1.predict(input_vector)[0]
-            conf_rfc = model1.predict_proba(input_vector)[0]
-            predictions["RFC"] = (pred_rfc, conf_rfc)
-        
-        if "Decision Tree Classifier" in models_to_use:
-            pred_dtc = model2.predict(input_vector)[0]
-            conf_dtc = model2.predict_proba(input_vector)[0]
-            predictions["DTC"] = (pred_dtc, conf_dtc)
-        
-        if "Multinomial Naïve Bayes" in models_to_use:
-            pred_mnb = model3.predict(input_vector)[0]
-            conf_mnb = model3.predict_proba(input_vector)[0]
-            predictions["MNB"] = (pred_mnb, conf_mnb)
-        
-        # Display results
-        st.subheader("📊 Prediction Results")
-        
-        result_cols = st.columns(len(predictions))
-        
-        for idx, (model_name, (pred, confidence)) in enumerate(predictions.items()):
-            with result_cols[idx]:
-                if pred == 1:
-                    st.error("🚨 SPAM DETECTED")
-                    label = "SPAM"
-                    color = "red"
-                else:
-                    st.success("✅ NOT SPAM")
-                    label = "NOT SPAM"
-                    color = "green"
+        with st.spinner("Analyzing message with AI ensemble..."):
+            time.sleep(0.5) # Simulate processing for better UX
+            
+            # 2. Heuristic Analysis
+            heuristic_findings = spam_engine.analyze_text(user_input)
+            
+            # 3. Preprocessing
+            processed_text = clean_text(user_input, model_manager.stemmer)
+            
+            # 4. ML Prediction
+            result = predictor.predict(user_input, processed_text, heuristic_findings)
+            
+            if not result:
+                st.error("Prediction failed. ML models might be unavailable.")
+                st.stop()
                 
-                st.metric(
-                    label=f"{model_name}",
-                    value=label,
-                    delta=f"Confidence: {max(confidence)*100:.2f}%"
-                )
-        
-        # Summary
-        st.markdown("---")
-        st.subheader("📋 Detailed Analysis")
-        
-        # Calculate consensus
-        spam_votes = sum(1 for _, (pred, _) in predictions.items() if pred == 1)
-        total_votes = len(predictions)
-        
-        col1, col2, col3 = st.columns(3)
-        
-        with col1:
-            st.metric("Spam Votes", f"{spam_votes}/{total_votes}")
-        
-        with col2:
-            consensus = "SPAM" if spam_votes > total_votes / 2 else "NOT SPAM"
-            st.metric("Consensus", consensus)
-        
-        with col3:
-            confidence_pct = (max(spam_votes, total_votes - spam_votes) / total_votes) * 100
-            st.metric("Overall Confidence", f"{confidence_pct:.1f}%")
-        
-        # Show detailed confidence breakdown
-        st.write("**Confidence Breakdown:**")
-        detail_cols = st.columns(len(predictions))
-        
-        model_labels = {
-            "RFC": "Random Forest",
-            "DTC": "Decision Tree",
-            "MNB": "Multinomial NB"
-        }
-        
-        for idx, (model_key, (pred, confidence)) in enumerate(predictions.items()):
-            with detail_cols[idx]:
-                st.write(f"**{model_labels[model_key]}**")
-                st.write(f"- Not Spam: {confidence[0]*100:.2f}%")
-                st.write(f"- Spam: {confidence[1]*100:.2f}%")
-    
-    elif submit_btn and not user_input:
-        st.warning("Please enter some text to check!")
-
-# Footer
-st.markdown("---")
-st.markdown(
-    """
-    <div style='text-align: center'>
-        <p>Spam Detection System | Machine Learning Model</p>
-        <p style='font-size: 12px; color: gray;'>
-            Models: Random Forest | Decision Tree | Multinomial Naïve Bayes
-        </p>
-    </div>
-    """,
-    unsafe_allow_html=True
-)
+            # --- Display Results ---
+            st.markdown("---")
+            st.header("📊 Analysis Report")
+            
+            res_col1, res_col2 = st.columns([1, 2])
+            
+            with res_col1:
+                st.markdown("<div class='metric-container'>", unsafe_allow_html=True)
+                st.subheader("Final Verdict")
+                
+                if result["is_spam"]:
+                    st.markdown(f"<h1 style='color: #ff4b4b;'>SPAM</h1>", unsafe_allow_html=True)
+                else:
+                    st.markdown(f"<h1 style='color: #00cc66;'>SAFE</h1>", unsafe_allow_html=True)
+                    
+                confidence = result["confidence_level"]
+                prob_pct = result["final_spam_probability"] * 100
+                
+                st.metric("Spam Probability", f"{prob_pct:.1f}%")
+                st.markdown(f"**Confidence:** {confidence}")
+                st.markdown("</div>", unsafe_allow_html=True)
+                
+            with res_col2:
+                st.subheader("🧠 Explainable AI Insights")
+                
+                if result["explainability"]:
+                    for reason in result["explainability"]:
+                        st.markdown(f"- {reason}")
+                else:
+                    st.markdown("- No specific insights available.")
+                    
+                # Show highlighted text
+                st.markdown("#### Highlighted Triggers")
+                highlighted_html = spam_engine.get_highlighted_html(user_input, heuristic_findings)
+                st.markdown(highlighted_html, unsafe_allow_html=True)
+                
+            # Model Breakdown Expansion
+            with st.expander("Show ML Model Breakdown"):
+                mdl_cols = st.columns(len(result["model_details"]))
+                for i, (m_name, details) in enumerate(result["model_details"].items()):
+                    with mdl_cols[i]:
+                        st.markdown(f"**{m_name}**")
+                        lbl = "SPAM" if details['prediction'] == 1 else "SAFE"
+                        st.write(f"Vote: {lbl}")
+                        st.write(f"Spam Prob: {details['probability_spam']*100:.1f}%")
+                        
+            app_logger.info("Successfully completed message analysis.")
+            
+    except SpamDetectorError as e:
+        app_logger.warning(f"Analysis stopped due to expected error: {e}")
+        st.warning(str(e))
+    except Exception as e:
+        app_logger.error(f"Unexpected error during analysis: {e}")
+        st.error("An unexpected error occurred during analysis. Please check the logs.")
